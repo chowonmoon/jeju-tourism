@@ -1,0 +1,11 @@
+# 원천·마스터 데이터는 드라이브에서 공유 (repo에 올리지 않음)
+data/
+마스터_*.csv
+QR_LLM판정.csv
+소상공인시장진흥공단_*.csv
+제로페이_*.csv
+QR_가게단위_매칭.csv
+*.xlsx
+*.parquet
+.ipynb_checkpoints/
+__pycache__/

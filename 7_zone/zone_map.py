@@ -24,9 +24,11 @@ def hull(pts):
 # 배경지도: API 키가 필요 없고 파일로 열어도 막히지 않는 Esri 타일 사용
 m = folium.Map(location=[33.38, 126.55], zoom_start=10, tiles=None)
 folium.TileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-                 attr='Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ', name='회색 지도').add_to(m)
-folium.TileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-                 attr='Tiles &copy; Esri', name='도로 지도').add_to(m)
+                 attr='Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ', name='회색 지도',
+                 max_native_zoom=13, max_zoom=19).add_to(m)   # 한국은 13레벨까지만 있어서 확대 시 13레벨 타일을 늘려 보여줌
+folium.TileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                 attr='Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics', name='위성 지도 (골목 확인용)',
+                 max_zoom=19).add_to(m)
 for zid, g in st.dropna(subset=['존ID']).groupby('존ID'):
     r = z[z['존ID'] == zid].iloc[0]
     tip = (f"<b>{zid}</b> {'(할인 대상 동 포함)' if r['할인대상포함'] else ''}<br>가게 {r['가게수']}곳 · QR 확인 {r['QR확인비율']:.0%}"

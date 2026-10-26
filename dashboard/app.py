@@ -58,6 +58,9 @@ def zone_hulls():
 hulls = zone_hulls()
 
 # 선택된 동 (화면 간 공유)
+# 지도 클릭으로 바뀐 동은 위젯(selectbox)이 만들어지기 전에 반영해야 함 (만든 뒤에는 값을 바꿀 수 없음)
+if '_clicked_dong' in st.session_state:
+    st.session_state['dong'] = st.session_state.pop('_clicked_dong')
 if 'dong' not in st.session_state:
     st.session_state['dong'] = target['행정동명'].iloc[0]
 
@@ -109,12 +112,16 @@ with tab1:
         st.markdown('1. 수요 필터: 외국인 방문 또는 결제가 하위 25% 초과\n'
                     '2. 소비갭: 1회 방문당 소비가 중앙값(89,806원) 미만\n'
                     '3. 원인 분해: 전환(결제 횟수) vs 객단가(결제 금액)')
+    # 지도 클릭 → 다음 실행 때 selectbox 값으로 반영
+    # (지도는 마지막 클릭을 계속 돌려주므로, 새로 누른 경우에만 처리)
     clicked = (out or {}).get('last_active_drawing')
     if clicked:
         n = clicked['properties']['행정동명']
-        if n in names and n != st.session_state['dong']:
-            st.session_state['dong'] = n
-            st.rerun()
+        if n != st.session_state.get('_last_click'):
+            st.session_state['_last_click'] = n
+            if n in names and n != st.session_state['dong']:
+                st.session_state['_clicked_dong'] = n
+                st.rerun()
 
 # ================= ② 동 상세 =================
 sel = st.session_state['dong']
@@ -147,7 +154,7 @@ with tab2:
     show = target[['행정동명', '등급', '원인', '할인율', '최종배분예산', '운영방식', '타깃 국적 (비중)']].copy()
     show['할인율'] = show['할인율'].map('{:.0%}'.format)
     show['최종배분예산'] = show['최종배분예산'].map(won)
-    st.dataframe(show, hide_index=True, use_container_width=True)
+    st.dataframe(show, hide_index=True, width='stretch')
 
 # ================= ③ 상권 지도 =================
 with tab3:
@@ -201,7 +208,7 @@ with tab3:
     if zsel:
         st.markdown(f'#### {zsel}의 QR 미확인 가게 (QR 설치 영업 대상)')
         lst = ds[(ds['존ID'] == zsel) & (ds['QR상태'] != 'QR 있음')][['상호명', '세부업종', '도로명주소']]
-        st.dataframe(lst, hide_index=True, use_container_width=True, height=260)
+        st.dataframe(lst, hide_index=True, width='stretch', height=260)
         st.download_button('목록 내려받기 (CSV)', lst.to_csv(index=False).encode('utf-8-sig'),
                            file_name=f'{zsel}_QR미확인가게.csv', mime='text/csv')
 
@@ -257,5 +264,5 @@ with tab4:
     view['할인율'] = view['할인율'].map('{:.0%}'.format)
     for c in ['우리 배분', '우리 집행', '균등 집행']:
         view[c] = view[c].map(won)
-    st.dataframe(view, hide_index=True, use_container_width=True)
+    st.dataframe(view, hide_index=True, width='stretch')
     st.caption('추가 소비는 문헌 효과값(한국관광공사, 2026)을 적용한 예상치예요. 실측값이 아니에요.')

@@ -8,6 +8,7 @@
 [TODO-B] = 후보 선정·실행안(팀원 B) 결과가 들어갈 자리
 """
 import json
+from pathlib import Path
 import numpy as np, pandas as pd
 import streamlit as st
 import folium
@@ -15,6 +16,9 @@ from streamlit_folium import st_folium
 from scipy.spatial import ConvexHull
 
 st.set_page_config(page_title='GapBridge 대시보드', layout='wide')
+
+# 실행 위치와 상관없이 app.py 옆의 data/ 폴더를 읽음 (Streamlit Cloud는 저장소 맨 위에서 실행)
+DATA = Path(__file__).resolve().parent / 'data'
 
 TILE = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
 TILE_ATTR = '&copy; OpenStreetMap contributors &copy; CARTO'
@@ -24,8 +28,8 @@ COLOR = {'전환형': '#c0392b', '객단가형': '#e67e22', '대상 아님': '#d
 # ---------------- 데이터 ----------------
 @st.cache_data
 def load():
-    r = lambda f: pd.read_csv(f'data/{f}', encoding='utf-8-sig')
-    geo = json.load(open('data/jeju_dong.geojson', encoding='utf-8'))
+    r = lambda f: pd.read_csv(DATA / f, encoding='utf-8-sig')
+    geo = json.load(open(DATA / 'jeju_dong.geojson', encoding='utf-8'))
     return geo, r('dong.csv'), r('zones.csv'), r('zone_budget.csv'), r('stores.csv'), r('sim_input.csv')
 
 geo, dong, zones, zbud, stores, sim = load()

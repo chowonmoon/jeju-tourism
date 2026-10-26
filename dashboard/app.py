@@ -64,6 +64,33 @@ def zone_hulls():
 
 hulls = zone_hulls()
 
+def promo_card(zid, zr, r, d, months=2):
+    """선택한 존의 프로모션을 공고문처럼 보여주는 카드"""
+    minpay = f"{d['최소결제금액']/1e4:,.0f}만 원 이상" if pd.notna(d['최소결제금액']) else '제한 없음'
+    n_case = r['존예산'] / d['1인당한도'] if d['1인당한도'] else 0
+    road = zr['대표도로'].split()[-1]
+    big = lambda v, t: (f"<div style='flex:1;text-align:center'><div style='font-size:26px;font-weight:700;color:#c0392b'>{v}</div>"
+                        f"<div style='font-size:12px;color:#666'>{t}</div></div>")
+    html = f"""
+<div style='border:1.5px solid #c0392b;border-radius:10px;padding:16px 20px;margin:14px 0 18px;background:#fffaf9'>
+  <div style='font-size:12px;color:#c0392b;font-weight:700'>프로모션 공고 (안)</div>
+  <div style='font-size:17px;font-weight:700;margin:2px 0 10px'>{zid} · {road} 상권 외국인 간편결제 할인</div>
+  <div style='display:flex;gap:6px;margin-bottom:10px'>
+    {big(f"{d['할인율']:.0%}", '할인율')}{big(minpay, '결제 금액 조건')}{big(f"{d['1인당한도']:,.0f}원", '1회 최대 할인')}{big(f"{int(r['QR확인'])}곳", '참여 가맹점')}{big(won(r['존예산']), '예산')}
+  </div>
+  <div style='font-size:13px;line-height:1.75'>
+    📍 <b>어디서</b> 이 상권의 QR 가맹점 {int(r['QR확인'])}곳<br>
+    📅 <b>언제</b> {months}개월<br>
+    👥 <b>누가</b> 해외 간편결제(알리페이 등) 이용 외국인 · 타깃 {d['타깃 국적 (비중)']}<br>
+    💰 <b>예산</b> {won(r['존예산'])} · 관광객이 할인받은 금액만큼 가맹점에 보전해 주는 지원금이에요. 다 쓰면 프로모션이 끝나요.
+  </div>
+  <div style='border-top:1px dashed #e0b4ad;margin-top:10px;padding-top:8px;font-size:13px;color:#444'>
+    최대 할인 기준 약 <b>{n_case:,.0f}건</b>을 지원할 수 있는 규모예요.<br>
+    예상 추가 소비 <b>{won(r['존예산']*1.10)}</b> (낮음 {won(r['존예산']*0.44)} ~ 높음 {won(r['존예산']*2.22)}, 시뮬레이션)
+  </div>
+</div>"""
+    st.markdown(html, unsafe_allow_html=True)
+
 # 선택된 동 (화면 간 공유)
 # 지도 클릭으로 바뀐 동은 위젯(selectbox)이 만들어지기 전에 반영해야 함 (만든 뒤에는 값을 바꿀 수 없음)
 if '_clicked_dong' in st.session_state:
@@ -227,11 +254,59 @@ with tab3:
         st.caption('검은 테두리 = 선택한 존 · 숫자 = 존 번호 · 색 = QR 확인 비율 (빨강 33% 미만 · 주황 33~40% · 파랑 40% 이상) · 회색 점 = QR 미확인 가게')
 
     if zsel:
-        st.markdown(f'#### {zsel}의 QR 미확인 가게 (QR 설치 영업 대상)')
-        lst = ds[(ds['존ID'] == zsel) & (ds['QR상태'] != 'QR 있음')][['상호명', '세부업종', '도로명주소']]
-        st.dataframe(lst, hide_index=True, width='stretch', height=260)
-        st.download_button('목록 내려받기 (CSV)', lst.to_csv(index=False).encode('utf-8-sig'),
-                           file_name=f'{zsel}_QR미확인가게.csv', mime='text/csv')
+        promo_card(zsel, zones[zones['존ID'] == zsel].iloc[0], zin[zin['존ID'] == zsel].iloc[0], d)
+        st.markdown(f'### {zsel}의 QR 미확인 가게')
+        zs = ds[ds['존ID'] == zsel].copy()
+        miss = zs[zs['QR상태'] != 'QR 있음'].copy()
+        q1, q2, q3 = st.tabs(['업종별로 보기', 'QR 설치 시뮬레이션', '영업 우선 리스트'])
+
+        with q1:
+            cnt = (zs.assign(QR=np.where(zs['QR상태'] == 'QR 있음', 'QR 있음', 'QR 미확인'))
+                     .groupby(['세부업종', 'QR']).size().unstack(fill_value=0)
+                     .reindex(columns=['QR 미확인', 'QR 있음'], fill_value=0))
+            cnt = cnt.sort_values('QR 미확인', ascending=False).head(10)
+            c1, c2 = st.columns([3, 2])
+            with c1:
+                st.markdown('**업종별 가게 수 (QR 미확인이 많은 순, 상위 10개)**')
+                st.bar_chart(cnt, horizontal=True, color=['#c0392b', '#2e86ab'], height=320)
+            with c2:
+                pick = st.multiselect('업종 고르기', sorted(miss['세부업종'].unique()),
+                                      placeholder='전체 업종', key=f'pick_{zsel}')
+                view = miss if not pick else miss[miss['세부업종'].isin(pick)]
+                st.metric('QR 미확인 가게', f'{len(view)}곳', f"존 전체 {len(zs)}곳 중", delta_color='off')
+            lst = view[['상호명', '세부업종', '도로명주소']]
+            st.dataframe(lst, hide_index=True, width='stretch', height=240)
+            st.download_button('목록 내려받기 (CSV)', lst.to_csv(index=False).encode('utf-8-sig'),
+                               file_name=f'{zsel}_QR미확인가게.csv', mime='text/csv')
+
+        with q2:
+            # 동 흡수 한도(cap)를 동 QR 가게 수로 나눠 "QR 가게 1곳당 쓸 수 있는 할인 예산"으로 보고, 설치 수만큼 더함
+            per_hi = d['cap'] / d['동QR가게']          # 한도 도달 가정 (2개월)
+            per_lo = d['cap_보수'] / d['동QR가게']      # 현재 소비 가정 (2개월)
+            n_now, n_all = int((zs['QR상태'] == 'QR 있음').sum()), len(zs)
+            n_add = st.slider('미확인 가게 중 QR을 설치할 가게 수', 0, len(miss), min(10, len(miss)), key=f'qradd_{zsel}')
+            k1, k2, k3 = st.columns(3)
+            k1.metric('QR 가맹 비율', f'{(n_now + n_add) / n_all:.0%}', f'{n_add / n_all:+.0%}p (현재 {n_now / n_all:.0%})')
+            k2.metric('QR 가맹점 수', f'{n_now + n_add}곳', f'+{n_add}곳')
+            k3.metric('추가로 쓸 수 있는 할인 예산 (2개월)', won(n_add * per_hi),
+                      f'현재 소비 기준 {won(n_add * per_lo)}', delta_color='off')
+            st.caption(f"QR 가맹점 1곳이 2개월 동안 흡수할 수 있는 할인 예산을 {sel} 평균으로 계산했어요 "
+                       f"(한도 도달 {won(per_hi)}, 현재 소비 {won(per_lo)}). "
+                       "새로 설치한 가게가 기존 가맹점만큼 이용된다고 가정한 값이에요.")
+
+        with q3:
+            # 우선순위: ① 동의 QR 설치 우선 업종(TOP3) ② 상권 중심에서 가까운 순
+            top3 = [t.rsplit(' ', 1)[0] for t in str(d['QR 설치 우선 업종 TOP3']).split(' · ')]
+            lat0 = np.deg2rad(33.4)
+            miss['거리(m)'] = np.hypot((miss['경도'] - zc['중심경도']) * 111320 * np.cos(lat0),
+                                     (miss['위도'] - zc['중심위도']) * 110574).round(0).astype(int)
+            miss['우선 업종'] = miss['세부업종'].isin(top3)
+            rank = miss.sort_values(['우선 업종', '거리(m)'], ascending=[False, True]).head(20).reset_index(drop=True)
+            rank.insert(0, '순위', range(1, len(rank) + 1))
+            rank['이유'] = np.where(rank['우선 업종'], '동 QR 설치 우선 업종 · ', '') + '상권 중심에서 ' + rank['거리(m)'].astype(str) + 'm'
+            st.markdown(f"**먼저 찾아갈 가게 TOP 20** · 기준: {sel}의 QR 설치 우선 업종({', '.join(top3)}) → 상권 중심에서 가까운 순")
+            st.dataframe(rank[['순위', '상호명', '세부업종', '도로명주소', '이유']], hide_index=True, width='stretch', height=320)
+            st.caption('관광 접근성 결과가 연결되면 관광지와 가까운 가게를 우선하도록 기준을 바꿀 예정이에요.')
 
 # ================= ④ 예산 시뮬레이터 =================
 def allocate(weight, cap, total, max_share=0.20):
@@ -257,7 +332,6 @@ with tab4:
     rb = s2.slider('B등급 할인율 (%)', 5, 30, 15) / 100
     rc = s2.slider('C등급 할인율 (%)', 5, 30, 10) / 100
     mode = s3.radio('집행 가정', ['한도 도달 (5만 원 결제)', '현재 소비 수준'])
-    eff = s3.select_slider('할인 1원당 추가 소비 (효과값)', [0.44, 1.10, 2.22], value=1.10)
     # [TODO-C] 시행 계절(연평균/여름/겨울) 선택: 마스터_B 계절별 방문 비율을 결제가능방문에 곱해서 반영
 
     t = sim.copy()
@@ -276,7 +350,7 @@ with tab4:
     k1.metric('집행 가능액 (우리 배분)', won(ours), f'균등 대비 {ours/unif:.2f}배')
     k2.metric('집행 가능액 (균등 배분)', won(unif))
     k3.metric('미집행액 (우리 배분)', won(total - ours))
-    k4.metric('예상 추가 소비 (우리 배분)', won(ours * eff))
+    k4.metric('예상 추가 소비 (우리 배분)', won(ours * 1.10), f'낮음 {won(ours * 0.44)} ~ 높음 {won(ours * 2.22)}', delta_color='off')
 
     chart = t.set_index('행정동명')[['우리 집행', '균등 집행']] / 1e4
     st.markdown('**동별 집행 가능액 (만 원)**')
@@ -286,4 +360,4 @@ with tab4:
     for c in ['우리 배분', '우리 집행', '균등 집행']:
         view[c] = view[c].map(won)
     st.dataframe(view, hide_index=True, width='stretch')
-    st.caption('추가 소비는 문헌 효과값(한국관광공사, 2026)을 적용한 예상치예요. 실측값이 아니에요.')
+    st.caption('추가 소비는 문헌 효과값(할인 1원당 0.44 / 1.10 / 2.22원, 한국관광공사 2026)을 적용한 예상치예요. 가운데 값이 기본(1.10원)이고, 실측값이 아니에요.')

@@ -21,10 +21,10 @@ def hull(pts):
         return None
 
 # ---------- 인터랙티브 ----------
-# 배경지도: 파일로 열어도 막히지 않는 타일 사용 (OpenStreetMap 기본 타일은 file://에서 차단됨)
+# 배경지도: API 키가 필요 없고 파일로 열어도 막히지 않는 Esri 타일 사용
 m = folium.Map(location=[33.38, 126.55], zoom_start=10, tiles=None)
-folium.TileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-                 attr='&copy; OpenStreetMap contributors &copy; CARTO', name='밝은 지도').add_to(m)
+folium.TileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+                 attr='Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ', name='회색 지도').add_to(m)
 folium.TileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
                  attr='Tiles &copy; Esri', name='도로 지도').add_to(m)
 for zid, g in st.dropna(subset=['존ID']).groupby('존ID'):

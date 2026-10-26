@@ -175,29 +175,15 @@ with tab3:
     c3.metric('존 밖 가맹점 예산', won(zout['존예산'].sum()))
 
     ds = stores[stores['행정동명'] == sel]
-    m3 = base_map([ds['위도'].mean(), ds['경도'].mean()], 14)
-    gj = {'type': 'FeatureCollection', 'features': [f for f in geo['features'] if f['properties']['행정동명'] == sel]}
-    folium.GeoJson(gj, style_function=lambda f: {'fill': False, 'color': '#333', 'weight': 2, 'dashArray': '5'}).add_to(m3)
-    for _, r in zin.iterrows():
-        zr = zones[zones['존ID'] == r['존ID']].iloc[0]
-        tip = (f"<b>{r['존ID']}</b><br>{zr['대표도로']}<br>{sel} 가게 {int(r['존내_동가게수'])}곳 · "
-               f"QR {r['QR확인비율']:.0%}<br>존 예산 {won(r['존예산'])}")
-        if r['존ID'] in hulls:
-            folium.Polygon(hulls[r['존ID']], color=qr_color(r['QR확인비율']), weight=2, fill=True,
-                           fill_opacity=0.3, tooltip=tip).add_to(m3)
-    for _, p in ds[ds['QR상태'] != 'QR 있음'].iterrows():
-        folium.CircleMarker([p['위도'], p['경도']], radius=1.5, color='#888', fill=True,
-                            tooltip=f"{p['상호명']} · {p['세부업종']} (QR 미확인)").add_to(m3)
     left, right = st.columns([3, 2])
-    with left:
-        st_folium(m3, height=520, use_container_width=True, key=f'map3_{sel}', returned_objects=[])
-        st.caption('색 = 존의 QR 확인 비율 (빨강 33% 미만 · 주황 33~40% · 파랑 40% 이상) · 회색 점 = QR 미확인 가게')
+
+    # 오른쪽: 존 선택 (지도보다 먼저 정해야 지도에서 강조 가능)
     with right:
         if len(zin) == 0:
             st.info('이 동은 상권 존이 없어요. 동 전역 가맹점 할인으로 운영해요.')
             zsel = None
         else:
-            zsel = st.selectbox('존 선택', zin['존ID'].tolist())
+            zsel = st.selectbox('존 선택', zin['존ID'].tolist(), key=f'zsel_{sel}')
             r = zin[zin['존ID'] == zsel].iloc[0]
             zr = zones[zones['존ID'] == zsel].iloc[0]
             st.markdown(f"**{zsel}** · {zr['대표도로']} · 반경 {int(zr['반경90_m'])}m")
@@ -211,6 +197,34 @@ with tab3:
             st.markdown('- **주변 관광지:** _관광 접근성 결과 연결 예정_')
             # [TODO-B] 할인 존 / QR 확충 존 트랙, 추천 지원
             st.markdown('- **추천 지원:** _후보 선정 결과 연결 예정_')
+
+    # 왼쪽: 지도 (선택한 존은 진하게 강조하고 가운데로, 나머지 존은 흐리게)
+    with left:
+        if zsel:
+            zc = zones[zones['존ID'] == zsel].iloc[0]
+            m3 = base_map([zc['중심위도'], zc['중심경도']], 15)
+        else:
+            m3 = base_map([ds['위도'].mean(), ds['경도'].mean()], 14)
+        gj = {'type': 'FeatureCollection', 'features': [f for f in geo['features'] if f['properties']['행정동명'] == sel]}
+        folium.GeoJson(gj, style_function=lambda f: {'fill': False, 'color': '#333', 'weight': 2, 'dashArray': '5'}).add_to(m3)
+        for _, p in ds[ds['QR상태'] != 'QR 있음'].iterrows():
+            folium.CircleMarker([p['위도'], p['경도']], radius=1.5, color='#aaa', fill=True,
+                                tooltip=f"{p['상호명']} · {p['세부업종']} (QR 미확인)").add_to(m3)
+        for _, r in zin.sort_values('존ID', key=lambda x: x == zsel).iterrows():   # 선택한 존을 맨 위에 그림
+            zr = zones[zones['존ID'] == r['존ID']].iloc[0]
+            on = r['존ID'] == zsel
+            tip = (f"<b>{r['존ID']}</b><br>{zr['대표도로']}<br>{sel} 가게 {int(r['존내_동가게수'])}곳 · "
+                   f"QR {r['QR확인비율']:.0%}<br>존 예산 {won(r['존예산'])}")
+            if r['존ID'] in hulls:
+                folium.Polygon(hulls[r['존ID']], color='#111' if on else qr_color(r['QR확인비율']),
+                               weight=4 if on else 1.5, fill=True, fill_color=qr_color(r['QR확인비율']),
+                               fill_opacity=0.45 if on else 0.15, tooltip=tip).add_to(m3)
+            folium.Marker([zr['중심위도'], zr['중심경도']], icon=folium.DivIcon(
+                icon_size=(60, 18), icon_anchor=(30, 9),
+                html=(f"<div style='font:{'bold 13px' if on else '11px'} sans-serif;color:{'#000' if on else '#555'};"
+                      f"text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff'>{r['존ID'].split('-')[-1]}</div>"))).add_to(m3)
+        st_folium(m3, height=520, use_container_width=True, key=f'map3_{sel}_{zsel}', returned_objects=[])
+        st.caption('검은 테두리 = 선택한 존 · 숫자 = 존 번호 · 색 = QR 확인 비율 (빨강 33% 미만 · 주황 33~40% · 파랑 40% 이상) · 회색 점 = QR 미확인 가게')
 
     if zsel:
         st.markdown(f'#### {zsel}의 QR 미확인 가게 (QR 설치 영업 대상)')

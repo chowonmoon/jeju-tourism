@@ -35,12 +35,14 @@ COLOR = {'전환형': '#c0392b', '객단가형': '#e67e22', '대상 아님': '#8
 
 # ---------------- 데이터 ----------------
 @st.cache_data
-def load():
+def load(_version):
+    # _version: data 폴더 파일들의 수정 시각. 파일이 바뀌면 캐시를 새로 읽음
     r = lambda f: pd.read_csv(DATA / f, encoding='utf-8-sig')
     geo = json.load(open(DATA / 'jeju_dong.geojson', encoding='utf-8'))
     return geo, r('dong.csv'), r('zones.csv'), r('zone_budget.csv'), r('stores.csv'), r('sim_input.csv')
 
-geo, dong, zones, zbud, stores, sim = load()
+data_version = tuple(sorted((f.name, f.stat().st_mtime, f.stat().st_size) for f in DATA.iterdir()))
+geo, dong, zones, zbud, stores, sim = load(data_version)
 target = dong[dong['구분'] == '할인 대상'].sort_values('순위')
 dong_info = dong.set_index('행정동명')
 

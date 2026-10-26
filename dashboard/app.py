@@ -78,13 +78,13 @@ def promo_card(zid, zr, r, d, months=2):
   <div style='font-size:12px;color:#c0392b;font-weight:700'>프로모션 공고 (안)</div>
   <div style='font-size:17px;font-weight:700;margin:2px 0 10px'>{zid} · {road} 상권 외국인 간편결제 할인</div>
   <div style='display:flex;gap:6px;margin-bottom:10px'>
-    {big(f"{d['할인율']:.0%}", '할인율')}{big(minpay, '결제 금액 조건')}{big(f"{d['1인당한도']:,.0f}원", '1회 최대 할인')}{big(f"{int(r['QR확인'])}곳", '참여 가맹점')}{big(won(r['존예산']), '예산')}
+    {big(f"{d['할인율']:.0%}", '할인율')}{big(minpay, '결제 금액 조건')}{big(f"{d['1인당한도']:,.0f}원", '1회 최대 할인')}{big(won(r['존예산']), '예산')}
   </div>
   <div style='font-size:13px;line-height:1.75'>
     📍 <b>어디서</b> 이 상권의 QR 가맹점 {int(r['QR확인'])}곳<br>
     📅 <b>언제</b> {months}개월<br>
     👥 <b>누가</b> 해외 간편결제(알리페이 등) 이용 외국인 · 타깃 {d['타깃 국적 (비중)']}<br>
-    💰 <b>예산</b> {won(r['존예산'])} · 관광객이 할인받은 금액만큼 가맹점에 보전해 주는 지원금이에요. 다 쓰면 프로모션이 끝나요.
+    💰 <b>예산</b> 관광객이 할인받은 금액만큼 가맹점에 보전해 주는 지원금이에요. 다 쓰면 프로모션이 끝나요.
   </div>
   <div style='border-top:1px dashed #e0b4ad;margin-top:10px;padding-top:8px;font-size:13px;color:#444'>
     최대 할인 기준 약 <b>{n_case:,.0f}건</b>을 지원할 수 있는 규모예요.<br>
@@ -163,33 +163,28 @@ with tab1:
 sel = st.session_state['dong']
 d = dong_info.loc[sel]
 with tab2:
+    WHY = {'전환형': '외국인이 방문은 하지만 결제 자체를 적게 해요. 문턱 낮은 정률 할인으로 결제 횟수를 늘려요.', '객단가형': '결제는 일어나지만 한 번에 쓰는 금액이 작아요. 최소 결제금액 조건을 걸어 한 번에 더 쓰게 해요.'}
     st.subheader(f"{sel} · {d['등급']}등급 · {d['원인']}")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric('할인율', f"{d['할인율']:.0%}")
-    c2.metric('1인당 할인 한도', f"{d['1인당한도']:,.0f}원")
-    c3.metric('배정 예산 (3억·2개월 기준)', won(d['최종배분예산']))
-    c4.metric('우선순위', f"{int(d['순위'])}위 / 18")
+    st.caption('왜 이 동에 할인하는지, 누구에게 닿게 할지를 보여줘요. 구체적인 할인 조건은 ③ 상권 지도의 프로모션 공고에 있어요.')
+    c1, c2, c3 = st.columns(3)
+    c1.metric('우선순위', f"{int(d['순위'])}위 / 18")
+    c2.metric('동 예산 (3억·2개월 기준)', won(d['최종배분예산']))
+    c3.metric('운영 방식', d['운영방식'].split(' (')[0])
 
     a, b = st.columns(2)
     with a:
-        st.markdown('#### 어떻게')
-        st.markdown(f"- **할인 방식:** {d['할인방식']}")
-        if pd.notna(d['최소결제금액']):
-            st.markdown(f"- **최소 결제금액:** {d['최소결제금액']:,.0f}원")
-        st.markdown(f"- **운영 방식:** {d['운영방식']}")
-        st.caption('운영 방식은 동 QR 가게 중 상권 존 안에 있는 비중으로 정해요 '
+        st.markdown('#### 왜·어떻게')
+        st.markdown(f"- **소비갭 원인:** {d['원인']} — {WHY[d['원인']]}")
+        st.caption(f"운영 방식({d['운영방식']})은 동 QR 가게 중 상권 존 안에 있는 비중으로 정해요 "
                    f"(이 동: {d['존안QR비중']:.0%}). 50% 이상 상권 집중형, 30~50% 혼합형, 30% 미만 분산형.")
     with b:
-        st.markdown('#### 누구에게·어디서')
+        st.markdown('#### 누구에게')
         st.markdown(f"- **타깃 국적:** {d['타깃 국적 (비중)']}")
         st.markdown(f"- **결제 근거:** {d['결제 근거']}")
-        st.markdown(f"- **QR 설치 우선 업종:** {d['QR 설치 우선 업종 TOP3']}")
-        st.markdown(f"- **QR 미확인 관광 가게:** {int(d['QR 없는 관광 가게'])}곳 ({d['QR 없음 비율(%)']:.0f}%)")
 
     st.markdown('#### 18개 동 한눈에 보기')
-    show = target[['행정동명', '등급', '원인', '할인율', '최종배분예산', '운영방식', '타깃 국적 (비중)']].copy()
-    show['할인율'] = show['할인율'].map('{:.0%}'.format)
-    show['최종배분예산'] = show['최종배분예산'].map(won)
+    show = target[['행정동명', '등급', '원인', '최종배분예산', '운영방식']].rename(columns={'최종배분예산': '동 예산'}).copy()
+    show['동 예산'] = show['동 예산'].map(won)
     st.dataframe(show, hide_index=True, width='stretch')
 
 # ================= ③ 상권 지도 =================
@@ -216,12 +211,12 @@ with tab3:
             r = zin[zin['존ID'] == zsel].iloc[0]
             zr = zones[zones['존ID'] == zsel].iloc[0]
             st.markdown(f"**{zsel}** · {zr['대표도로']} · 반경 {int(zr['반경90_m'])}m")
-            a, b, c = st.columns(3)
+            a, b = st.columns(2)
             a.metric('가게 수', f"{int(r['존내_동가게수'])}곳")
             b.metric('QR 확인', f"{r['QR확인비율']:.0%}")
-            c.metric('존 예산', won(r['존예산']))
             st.markdown(f"- **주요 업종:** {zr['주요업종']}")
-            st.markdown(f"- **동 구성:** {zr['동구성']}")
+            if zr['동수'] > 1:
+                st.markdown(f"- **여러 동에 걸친 상권:** {zr['동구성']} (이 중 {sel} 부분만 표시)")
             # [TODO-A] 관광 접근성 점수, 주변 관광지 TOP3
             st.markdown('- **주변 관광지:** _관광 접근성 결과 연결 예정_')
             # [TODO-B] 할인 존 / QR 확충 존 트랙, 추천 지원

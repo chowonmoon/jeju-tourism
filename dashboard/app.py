@@ -20,8 +20,9 @@ st.set_page_config(page_title='GapBridge 대시보드', layout='wide')
 # 실행 위치와 상관없이 app.py 옆의 data/ 폴더를 읽음 (Streamlit Cloud는 저장소 맨 위에서 실행)
 DATA = Path(__file__).resolve().parent / 'data'
 
-TILE = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-TILE_ATTR = '&copy; OpenStreetMap contributors &copy; CARTO'
+# 배경지도: Esri 회색 지도 (API 키 불필요). CARTO는 API 키가 필요해져서 교체
+TILE = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
+TILE_ATTR = 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
 COLOR = {'전환형': '#c0392b', '객단가형': '#e67e22', '대상 아님': '#d5d8dc', '수요 부족': '#f4f6f7'}
 
 

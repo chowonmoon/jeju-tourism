@@ -68,7 +68,8 @@ hulls = zone_hulls()
 
 def promo_card(zid, zr, r, d, months=2):
     """선택한 존의 프로모션을 공고문처럼 보여주는 카드"""
-    minpay = f"{d['최소결제금액']/1e4:,.0f}만 원 이상" if pd.notna(d['최소결제금액']) else '제한 없음'
+    minpay = f"{d['최소결제금액']/1e4:,.0f}만 원" if pd.notna(d['최소결제금액']) else '없음'
+    minpay_sub = '이상 결제 시 할인' if pd.notna(d['최소결제금액']) else '모든 결제 할인'
     n_case = r['존예산'] / d['1인당한도'] if d['1인당한도'] else 0
     road = zr['대표도로'].split()[-1]
     big = lambda v, t: (f"<div style='flex:1;text-align:center'><div style='font-size:26px;font-weight:700;color:#c0392b'>{v}</div>"
@@ -78,7 +79,7 @@ def promo_card(zid, zr, r, d, months=2):
   <div style='font-size:12px;color:#c0392b;font-weight:700'>프로모션 공고 (안)</div>
   <div style='font-size:17px;font-weight:700;margin:2px 0 10px'>{zid} · {road} 상권 외국인 간편결제 할인</div>
   <div style='display:flex;gap:6px;margin-bottom:10px'>
-    {big(f"{d['할인율']:.0%}", '할인율')}{big(minpay, '결제 금액 조건')}{big(f"{d['1인당한도']:,.0f}원", '1회 최대 할인')}{big(won(r['존예산']), '예산')}
+    {big(f"{d['할인율']:.0%}", '할인율')}{big(minpay, f'최소 결제금액 · {minpay_sub}')}{big(f"{d['1인당한도']:,.0f}원", '1회 최대 할인')}{big(won(r['존예산']), '예산')}
   </div>
   <div style='font-size:13px;line-height:1.75'>
     📍 <b>어디서</b> 이 상권의 QR 가맹점 {int(r['QR확인'])}곳<br>

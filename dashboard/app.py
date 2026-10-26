@@ -20,19 +20,14 @@ st.set_page_config(page_title='GapBridge 대시보드', layout='wide')
 # 실행 위치와 상관없이 app.py 옆의 data/ 폴더를 읽음 (Streamlit Cloud는 저장소 맨 위에서 실행)
 DATA = Path(__file__).resolve().parent / 'data'
 
-# 배경지도
-# - Esri 회색 지도: API 키 불필요. 한국은 13레벨까지만 있어서 그 이상은 13레벨 타일을 확대해서 보여줌
-# - OpenStreetMap: 상권 지도처럼 크게 확대하는 화면용 (골목 단위까지 표시)
+# 배경지도: Esri 회색 지도 (API 키 불필요)
+# 한국은 13레벨까지만 있어서, 더 확대하면 13레벨 그림을 늘려서 보여줌 (빈칸 방지)
 ESRI_GRAY = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'
 ESRI_ATTR = 'Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ'
 
-def base_map(location, zoom, detailed=False):
-    m = folium.Map(location=location, zoom_start=zoom, tiles=None)
-    if detailed:
-        folium.TileLayer('OpenStreetMap', name='상세 지도').add_to(m)
-    folium.TileLayer(ESRI_GRAY, attr=ESRI_ATTR, name='회색 지도', max_native_zoom=13, max_zoom=19).add_to(m)
-    if detailed:
-        folium.LayerControl(collapsed=True).add_to(m)
+def base_map(location, zoom):
+    m = folium.Map(location=location, zoom_start=zoom, tiles=None, max_zoom=18)
+    folium.TileLayer(ESRI_GRAY, attr=ESRI_ATTR, name='회색 지도', max_native_zoom=13, max_zoom=18).add_to(m)
     return m
 
 COLOR = {'전환형': '#c0392b', '객단가형': '#e67e22', '대상 아님': '#8e959c', '수요 부족': '#f2f3f4'}
@@ -180,7 +175,7 @@ with tab3:
     c3.metric('존 밖 가맹점 예산', won(zout['존예산'].sum()))
 
     ds = stores[stores['행정동명'] == sel]
-    m3 = base_map([ds['위도'].mean(), ds['경도'].mean()], 14, detailed=True)
+    m3 = base_map([ds['위도'].mean(), ds['경도'].mean()], 14)
     gj = {'type': 'FeatureCollection', 'features': [f for f in geo['features'] if f['properties']['행정동명'] == sel]}
     folium.GeoJson(gj, style_function=lambda f: {'fill': False, 'color': '#333', 'weight': 2, 'dashArray': '5'}).add_to(m3)
     for _, r in zin.iterrows():

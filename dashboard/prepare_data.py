@@ -32,12 +32,19 @@ dong = dong.merge(f[['행정동명', '등급', '순위', '원인', '할인방식
 dong = dong.merge(p[['행정동명', '타깃 국적 (비중)', '결제 근거', 'QR 설치 우선 업종 TOP3',
                      'QR 없는 관광 가게', 'QR 없음 비율(%)']], on='행정동명', how='left')
 dong = dong.merge(c[['행정동명', '존수', '존예산합', '존밖예산', '동QR가게', '존안QR비중']], on='행정동명', how='left')
-# 운영 방식: 동 QR 가게 중 상권 존 안에 있는 비중으로 구분
-#   50% 이상 = 상권 집중형 / 30~50% = 혼합형(존 + 동 전역) / 30% 미만 = 분산형 / 존 없음
+dong = dong.rename(columns={'존안QR비중': '존안QR비중_전체존'})   # 참고용: 확충 존까지 포함한 원래 값
+# 운영 방식: 동 QR 가게 중 '할인 존' 안에 있는 비중으로 구분
+#   QR 확충 존은 존 단위 프로모션을 하지 않고 동 전역 할인에 포함되므로 제외 (TODO-B (가) 결정과 맞춤)
+#   50% 이상 = 상권 집중형 / 30~50% = 혼합형(존 + 동 전역) / 30% 미만 = 분산형 / 할인 존 없음
+_zb = rd('zone_budget')
+_promo_ids = rd('candidate').loc[lambda x: x['운영방향'] == '할인 우선', '존ID']
+_promo = _zb[(_zb['구분'] == '상권 존') & _zb['존ID'].isin(_promo_ids)].groupby('행정동명')
+dong['할인존수'] = dong['행정동명'].map(_promo.size()).fillna(0).astype(int)
+dong['존안QR비중'] = (dong['행정동명'].map(_promo['QR확인'].sum()).fillna(0) / dong['동QR가게']).round(4)
 dong['운영방식'] = np.select(
-    [dong['구분'] != '할인 대상', dong['존수'].fillna(0) == 0,
+    [dong['구분'] != '할인 대상', dong['존수'].fillna(0) == 0, dong['할인존수'] == 0,
      dong['존안QR비중'] >= 0.5, dong['존안QR비중'] >= 0.3],
-    [None, '존 없음 (동 전역 할인)', '상권 집중형', '혼합형 (상권 존 + 동 전역)'],
+    [None, '존 없음 (동 전역 할인)', '할인 존 없음 (동 전역 할인 + QR 확충)', '상권 집중형', '혼합형 (상권 존 + 동 전역)'],
     default='분산형 (동 전역 할인)')
 dong.to_csv(f'{OUT}/dong.csv', index=False, encoding='utf-8-sig')
 

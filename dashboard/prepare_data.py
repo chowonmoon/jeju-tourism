@@ -12,6 +12,8 @@ SRC = {
     'zone_budget': '../7_zone/out/zone_budget.csv',
     'dong_check': '../7_zone/out/zone_budget_동별점검.csv',
     'stores': '../7_zone/out/store_zone.csv',
+    'access': '../7_zone/out/zone_access.csv',            # 관광 접근성 (팀원 A, 175개 존)
+    'candidate': '../7_zone/out/77개존_후보비교표.csv',    # 후보 선정 트랙 (팀원 B, 77개 존)
 }
 OUT = 'data'
 os.makedirs(OUT, exist_ok=True)
@@ -41,8 +43,31 @@ dong.to_csv(f'{OUT}/dong.csv', index=False, encoding='utf-8-sig')
 # ---------- 상권 존 ----------
 z = rd('zones')
 z = z[z['할인대상포함']]
+# [TODO-A] 관광 접근성: 점수·순위(175개 존 기준)·77개 존 내 순위·주변 관광지 TOP3
+a = rd('access').rename(columns={'접근성 점수': '접근성점수', '접근성 순위': '접근성순위_175', '주변 관광지 TOP3': '주변관광지TOP3'})
+cand = rd('candidate')
+z = z.merge(a[['존ID', '접근성점수', '접근성순위_175', '관광지수_500m', '관광지수_1km', '주변관광지TOP3']], on='존ID', how='left')
+# [TODO-B] 후보 선정 트랙: QR 11곳 이상 또는 확인 비율 50% 이상 → 할인 존, 둘 다 미달 → QR 확충 존
+cand['트랙'] = cand['운영방향'].map({'할인 우선': '할인 존', '확충 우선': 'QR 확충 존'})
+z = z.merge(cand[['존ID', '관광접근성_77개존순위', '트랙', 'QR공동기준_유형', '할인대상_행정동', '할인대상_가게수', '할인대상_QR확인',
+                  '관광QR_예비선정근거', '대표후보_검토상태']], on='존ID', how='left')
+assert z['트랙'].notna().all() and z['접근성점수'].notna().all(), '접근성·트랙이 없는 존이 있음'
 z.to_csv(f'{OUT}/zones.csv', index=False, encoding='utf-8-sig')
-rd('zone_budget').to_csv(f'{OUT}/zone_budget.csv', index=False, encoding='utf-8-sig')
+
+# 존 예산: QR 확충 존은 프로모션 공고 없이 동 전역 할인에 포함 → 그 존 예산을 같은 동의 '존 밖 가맹점' 예산에 합침
+zb = rd('zone_budget').merge(z[['존ID', '트랙']], on='존ID', how='left')
+move = (zb['구분'] == '상권 존') & (zb['트랙'] == 'QR 확충 존')
+zb['원래존예산'] = zb['존예산']
+zb['존밖합산예산'] = np.where(move, zb['존예산'], 0.0)
+zb.loc[move, '존예산'] = 0.0
+add = zb[move].groupby('행정동명')['존밖합산예산'].sum()
+out_row = zb['구분'] == '존 밖 가맹점'
+assert set(add.index) <= set(zb.loc[out_row, '행정동명']), '존 밖 행이 없는 동이 있음'
+zb.loc[out_row, '존예산'] += zb.loc[out_row, '행정동명'].map(add).fillna(0)
+zb.loc[out_row, '존밖합산예산'] = zb.loc[out_row, '행정동명'].map(add).fillna(0)
+before, after = rd('zone_budget').groupby('행정동명')['존예산'].sum(), zb.groupby('행정동명')['존예산'].sum()
+assert np.allclose(before, after.reindex(before.index)), '동 예산 합계가 바뀜'
+zb.to_csv(f'{OUT}/zone_budget.csv', index=False, encoding='utf-8-sig')
 
 # ---------- 가게 (할인 대상 동, 존 안팎 모두) ----------
 s = st[st['할인대상동']][['존ID', '행정동명', '상호명', '도로명주소', '세부업종', '위도', '경도', 'QR상태']]
@@ -51,7 +76,27 @@ s.to_csv(f'{OUT}/stores.csv', index=False, encoding='utf-8-sig')
 # ---------- 시뮬레이터 입력 ----------
 sim = f[['행정동명', '등급', '원인', '방문', '결제가능방문', '타깃도달방문', 'QR가맹률', '소비갭']].copy()
 sim['방문당소비'] = (89806 / np.exp(sim['소비갭'])).round(0)    # 소비갭 = ln(중앙값 89,806 / 방문당소비)
-sim.drop(columns='소비갭').to_csv(f'{OUT}/sim_input.csv', index=False, encoding='utf-8-sig')
+sim = sim.drop(columns='소비갭')
+
+# [TODO-C] 시행 계절 배율 (4-2 민감도와 같은 방식): 그 계절 2개월 실제 방문 ÷ 연평균 2개월 방문
+#   마스터_B_동월.csv는 원천 데이터라 저장소에 올리지 않음 → 드라이브에서 받아 아래 경로에 두고 실행
+#   파일이 없으면 기존 data/sim_input.csv의 배율을 그대로 유지
+MONTHLY = '../4-2_sensitivity/마스터_B_동월.csv'
+SEASON = {'여름배율': [202606, 202607], '겨울배율': [202512, 202601]}
+if os.path.exists(MONTHLY):
+    B = pd.read_csv(MONTHLY, encoding='utf-8-sig')
+    year = B[B['기준연월'].between(202508, 202607)].groupby('행정동명')['방문'].sum()
+    for col, months in SEASON.items():
+        s = B[B['기준연월'].isin(months)].groupby('행정동명')['방문'].sum()
+        sim[col] = sim['행정동명'].map(s / (year * 2 / 12)).round(4)
+elif os.path.exists(f'{OUT}/sim_input.csv'):
+    old = pd.read_csv(f'{OUT}/sim_input.csv', encoding='utf-8-sig')
+    keep = [c for c in SEASON if c in old.columns]
+    if keep:
+        sim = sim.merge(old[['행정동명'] + keep], on='행정동명', how='left')
+    else:
+        print(f'[알림] {MONTHLY} 없음 → 시뮬레이터 계절 선택은 연평균만 가능')
+sim.to_csv(f'{OUT}/sim_input.csv', index=False, encoding='utf-8-sig')
 
 print({k: len(pd.read_csv(f'{OUT}/{k}.csv', encoding='utf-8-sig'))
        for k in ['dong', 'zones', 'zone_budget', 'stores', 'sim_input']})

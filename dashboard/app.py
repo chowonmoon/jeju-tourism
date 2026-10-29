@@ -81,7 +81,7 @@ def promo_card(zid, zr, r, d, months=2):
     big = lambda v, t: (f"<div style='flex:1;text-align:center'><div style='font-size:26px;font-weight:700;color:#c0392b'>{v}</div>"
                         f"<div style='font-size:12px;color:#666'>{t}</div></div>")
     html = f"""
-<div style='border:1.5px solid #c0392b;border-radius:10px;padding:16px 20px;margin:14px 0 18px;background:#fffaf9'>
+<div style='border:1.5px solid #c0392b;border-radius:10px;padding:16px 20px;margin:14px 0 18px;background:#fffaf9;color:#1f2328'>
   <div style='font-size:12px;color:#c0392b;font-weight:700'>프로모션 공고 (안)</div>
   <div style='font-size:17px;font-weight:700;margin:2px 0 10px'>{zid} · {road} 상권 외국인 간편결제 할인</div>
   <div style='display:flex;gap:6px;margin-bottom:10px'>
@@ -104,7 +104,7 @@ def expand_card(zid, zr, r, sel):
     """QR 확충 존: 존 단위 공고 대신 '동 전역 할인에 포함' 안내 + QR 확충 목표"""
     n_t, q_t = int(zr['할인대상_가게수']), int(zr['할인대상_QR확인'])
     html = f"""
-<div style='border:1.5px dashed #e67e22;border-radius:10px;padding:16px 20px;margin:14px 0 18px;background:#fffaf3'>
+<div style='border:1.5px dashed #e67e22;border-radius:10px;padding:16px 20px;margin:14px 0 18px;background:#fffaf3;color:#1f2328'>
   <div style='font-size:12px;color:#e67e22;font-weight:700'>🔧 QR 확충 존 · 존 단위 프로모션 공고 없음</div>
   <div style='font-size:17px;font-weight:700;margin:2px 0 8px'>{zid} 가게는 {sel} 동 전역 할인에 포함돼요</div>
   <div style='font-size:13px;line-height:1.75'>
@@ -197,7 +197,7 @@ with tab2:
     with a:
         st.markdown('#### 왜·어떻게')
         st.markdown(f"- **소비갭 원인:** {d['원인']} — {WHY[d['원인']]}")
-        st.caption(f"운영 방식({d['운영방식']})은 동 QR 가게 중 할인 존 안에 있는 비중으로 정해요 "
+        st.caption(f"운영 방식 **{d['운영방식'].split(' (')[0]}**은 동 QR 가게 중 할인 존 안에 있는 비중으로 정해요 "
                    f"(이 동: {d['존안QR비중']:.0%}, 할인 존 {int(d['할인존수'])}개). 50% 이상 상권 집중형, 30~50% 혼합형, 30% 미만 분산형. "
                    "QR 확충 존은 동 전역 할인에 포함되므로 세지 않아요.")
     with b:

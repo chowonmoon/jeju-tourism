@@ -4,7 +4,7 @@
 실행: streamlit run app.py
 데이터: data/ (prepare_data.py로 생성)
 
-[TODO-A] = 관광 접근성(팀원 A) 결과 (존 카드·지도·공고 연결 완료, 영업 리스트 관광지 거리는 남음)
+[TODO-A] = 관광 접근성(팀원 A) 결과 (존 카드·지도·공고·영업 우선 리스트 연결 완료)
 [TODO-B] = 후보 선정 트랙(팀원 B) 결과 (할인 존 / QR 확충 존, 연결 완료)
 """
 import json
@@ -352,19 +352,24 @@ with tab3:
                     st.info(f'할인 존 기준(11곳 또는 50%)까지 QR {need - n_add}곳이 더 필요해요 (필요 {need}곳).')
 
         with q3:
-            # 우선순위: ① 동의 QR 설치 우선 업종(TOP3) ② 상권 중심에서 가까운 순
+            # 우선순위: ① 동의 QR 설치 우선 업종(TOP3) ② 가장 가까운 관광지까지 거리 ③ 상권 중심에서 가까운 순
             top3 = [t.rsplit(' ', 1)[0] for t in str(d['QR 설치 우선 업종 TOP3']).split(' · ')]
             lat0 = np.deg2rad(33.4)
             miss['거리(m)'] = np.hypot((miss['경도'] - zc['중심경도']) * 111320 * np.cos(lat0),
                                      (miss['위도'] - zc['중심위도']) * 110574).round(0).astype(int)
             miss['우선 업종'] = miss['세부업종'].isin(top3)
-            rank = miss.sort_values(['우선 업종', '거리(m)'], ascending=[False, True]).head(20).reset_index(drop=True)
+            rank = (miss.sort_values(['우선 업종', '관광지거리_m', '거리(m)'], ascending=[False, True, True])
+                        .head(20).reset_index(drop=True))
             rank.insert(0, '순위', range(1, len(rank) + 1))
-            rank['이유'] = np.where(rank['우선 업종'], '동 QR 설치 우선 업종 · ', '') + '상권 중심에서 ' + rank['거리(m)'].astype(str) + 'm'
-            st.markdown(f"**먼저 찾아갈 가게 TOP 20** · 기준: {sel}의 QR 설치 우선 업종({', '.join(top3)}) → 상권 중심에서 가까운 순")
-            st.dataframe(rank[['순위', '상호명', '세부업종', '도로명주소', '이유']], hide_index=True, width='stretch', height=320)
-            # [TODO-A 남음] 관광지 좌표 데이터가 들어오면 '가장 가까운 관광지까지 거리'를 정렬 기준에 추가
-            st.caption('관광지와 가까운 가게를 우선하는 기준은 관광지 좌표 데이터를 받으면 추가할 예정이에요.')
+            rank['가까운 관광지'] = rank['가까운관광지'] + ' (' + rank['관광지거리_m'].astype(str) + 'm)'
+            rank['이유'] = (np.where(rank['우선 업종'], '동 QR 설치 우선 업종 · ', '')
+                          + '상권 중심에서 ' + rank['거리(m)'].astype(str) + 'm')
+            st.markdown(f"**먼저 찾아갈 가게 TOP 20** · 기준: {sel}의 QR 설치 우선 업종({', '.join(top3)}) "
+                        "→ 관광지와 가까운 순 → 상권 중심에서 가까운 순")
+            st.dataframe(rank[['순위', '상호명', '세부업종', '가까운 관광지', '도로명주소', '이유']],
+                         hide_index=True, width='stretch', height=320)
+            st.caption('가까운 관광지는 제주 관광지 표준데이터(의료·축제 제외) 중 가게에서 직선거리로 가장 가까운 곳이에요. '
+                       '관광객 동선에 가까운 가게부터 QR을 설치하면 할인이 더 빨리 쓰여요.')
 
 # ================= ④ 예산 시뮬레이터 =================
 def allocate(weight, cap, total, max_share=0.20):
@@ -397,6 +402,9 @@ with tab4:
                       help='여름 = 2026년 6~7월, 겨울 = 2025년 12월~2026년 1월 실제 방문 기준 (4-2 민감도와 같음)')
     if not has_season:
         s3.caption('계절 배율 데이터가 아직 없어 연평균만 볼 수 있어요.')
+    elif SEASONS[season]:
+        s3.caption('그 계절 방문에 맞춰 배분도 다시 계산해요. 연평균 배분을 그대로 두고 계절만 바꾼 4-2 민감도와는 '
+                   '우리 배분 집행액이 조금 다를 수 있어요 (균등 배분은 같음).')
 
     t = sim.copy()
     if SEASONS[season]:

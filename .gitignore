@@ -10,3 +10,4 @@ QR_가게단위_매칭.csv
 *.parquet
 .ipynb_checkpoints/
 __pycache__/
+관광지_행정동매핑.csv

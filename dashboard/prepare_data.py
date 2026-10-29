@@ -14,6 +14,7 @@ SRC = {
     'stores': '../7_zone/out/store_zone.csv',
     'access': '../7_zone/out/zone_access.csv',            # 관광 접근성 (팀원 A, 175개 존)
     'candidate': '../7_zone/out/77개존_후보비교표.csv',    # 후보 선정 트랙 (팀원 B, 77개 존)
+    'spots': '../7_zone/관광지_행정동매핑.csv',            # 관광지 좌표 (드라이브, 원천이라 커밋 안 함)
 }
 OUT = 'data'
 os.makedirs(OUT, exist_ok=True)
@@ -70,7 +71,16 @@ assert np.allclose(before, after.reindex(before.index)), '동 예산 합계가 �
 zb.to_csv(f'{OUT}/zone_budget.csv', index=False, encoding='utf-8-sig')
 
 # ---------- 가게 (할인 대상 동, 존 안팎 모두) ----------
-s = st[st['할인대상동']][['존ID', '행정동명', '상호명', '도로명주소', '세부업종', '위도', '경도', 'QR상태']]
+s = st[st['할인대상동']][['존ID', '행정동명', '상호명', '도로명주소', '세부업종', '위도', '경도', 'QR상태']].copy()
+# [TODO-A] 가게마다 가장 가까운 관광지와 거리(m): 영업 우선 리스트 기준
+#   관광지 표준데이터 중 상시 방문지만 사용 (의료·축제 제외, 행정동 매칭 이상치 제외)
+from scipy.spatial import cKDTree
+sp = rd('spots')
+sp = sp[~sp['관광지 분야'].isin(['의료', '축제', '축제/행사']) & (sp['매칭방식'] != '이상치')].reset_index(drop=True)
+xy = lambda d: np.c_[d['경도'] * 111320 * np.cos(np.deg2rad(33.4)), d['위도'] * 110574]   # 제주 위도 기준 평면(m)
+dist, idx = cKDTree(xy(sp)).query(xy(s))
+s['가까운관광지'] = sp.loc[idx, '관광지명'].values
+s['관광지거리_m'] = dist.round(0).astype(int)
 s.to_csv(f'{OUT}/stores.csv', index=False, encoding='utf-8-sig')
 
 # ---------- 시뮬레이터 입력 ----------

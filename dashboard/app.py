@@ -42,8 +42,9 @@ def qr_needed(n, q, n_min=11, ratio=0.5):
 
 # ---------------- 데이터 ----------------
 @st.cache_data
-def load(_version):
-    # _version: data 폴더 파일들의 수정 시각. 파일이 바뀌면 캐시를 새로 읽음
+def load(data_version):
+    # data_version: data 폴더 파일들의 (이름, 수정 시각, 크기). 파일이 바뀌면 캐시를 새로 읽음
+    # 주의: 이름이 '_'로 시작하는 인자는 st.cache_data가 캐시 키에서 빼므로 '_version'으로 쓰면 안 됨
     r = lambda f: pd.read_csv(DATA / f, encoding='utf-8-sig')
     geo = json.load(open(DATA / 'jeju_dong.geojson', encoding='utf-8'))
     return geo, r('dong.csv'), r('zones.csv'), r('zone_budget.csv'), r('stores.csv'), r('sim_input.csv')

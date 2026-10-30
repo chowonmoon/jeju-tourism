@@ -35,6 +35,20 @@ COLOR = {'전환형': '#c0392b', '객단가형': '#e67e22', '대상 아님': '#8
 TRACK = {'할인 존': {'color': '#2e86ab', 'icon': '💳', 'dash': None},
          'QR 확충 존': {'color': '#e67e22', 'icon': '🔧', 'dash': '6 4'}}
 
+def how(title, items):
+    """기술 설명은 본문에 늘어놓지 않고, 접힌 칸 안에 불렛으로"""
+    with st.expander(title):
+        st.markdown('\n'.join(f'- {i}' for i in items))
+
+def legend(items):
+    """지도 범례: 색 칩 + 짧은 이름"""
+    chip = lambda c, dash: (f"<span style='display:inline-block;width:12px;height:12px;background:{c}55;"
+                            f"border:2px {'dashed' if dash else 'solid'} {c};margin-right:4px;vertical-align:-1px'></span>")
+    st.markdown(' &nbsp;&nbsp; '.join(f"{chip(c, dash)}{t}" for c, dash, t in items), unsafe_allow_html=True)
+
+OPS = {'상권 집중형': '할인 존을 지정해 상권 위주로 할인', '혼합형': '할인 존 + 동 전역 가맹점 할인',
+       '분산형': '동 전역 가맹점 위주로 할인', '할인 존 없음': '동 전역 가맹점 할인', '존 없음': '동 전역 가맹점 할인'}
+
 def qr_needed(n, q, n_min=11, ratio=0.5):
     """할인 존 기준(QR 11곳 이상 또는 확인 비율 50% 이상)을 채우려면 QR을 몇 곳 더 설치해야 하나"""
     return int(max(0, min(n_min - q, np.ceil(ratio * n - q))))
@@ -91,7 +105,7 @@ def promo_card(zid, zr, r, d, months=2):
     📍 <b>어디서</b> 이 상권의 QR 가맹점 {int(r['QR확인'])}곳 · 근처 관광지 {spots}<br>
     📅 <b>언제</b> {months}개월<br>
     👥 <b>누가</b> 해외 간편결제(알리페이 등) 이용 외국인 · 타깃 {d['타깃 국적 (비중)']}<br>
-    💰 <b>예산</b> 관광객이 할인받은 금액만큼 가맹점에 보전해 주는 지원금이에요. 다 쓰면 프로모션이 끝나요.
+    💰 <b>예산</b> 할인액만큼 가맹점에 보전 · 소진되면 종료
   </div>
   <div style='border-top:1px dashed #e0b4ad;margin-top:10px;padding-top:8px;font-size:13px;color:#444'>
     최대 할인 기준 약 <b>{n_case:,.0f}건</b>을 지원할 수 있는 규모예요.<br>
@@ -110,7 +124,7 @@ def expand_card(zid, zr, r, sel):
   <div style='font-size:13px;line-height:1.75'>
     · QR 가맹점이 {q_t}곳 (할인 대상 동 가게 {n_t}곳 중 {q_t / n_t:.0%})이라 상권 단위 할인을 따로 걸기엔 쓸 수 있는 가게가 적어요.<br>
     · 이 존 몫 예산 <b>{won(r['원래존예산'])}</b>은 {sel}의 존 밖 가맹점(동 전역 할인) 예산에 합쳤어요.<br>
-    · QR <b>{qr_needed(n_t, q_t)}곳</b>을 더 설치하면 할인 존 기준(QR 11곳 이상 또는 확인 비율 50% 이상)을 채워요. 아래 영업 우선 리스트부터 찾아가요.
+    · QR <b>{qr_needed(n_t, q_t)}곳</b>을 더 설치하면 할인 존으로 바꿀 수 있어요. 아래 영업 우선 리스트부터 찾아가요.
   </div>
 </div>"""
     st.markdown(html, unsafe_allow_html=True)
@@ -123,7 +137,7 @@ if 'dong' not in st.session_state:
     st.session_state['dong'] = target['행정동명'].iloc[0]
 
 st.title('GapBridge: 외국인 할인 프로모션 배치 대시보드')
-st.caption('어디에(진단) → 어떻게·누구에게(동 상세) → 어느 상권·가게에서(상권 지도) → 얼마나(예산 시뮬레이터)')
+st.caption('다음 회차 외국인 할인 프로모션을 기획·집행하는 담당자용 · 어디에 → 누구에게 → 어느 상권에서 → 얼마나')
 
 with st.sidebar:
     st.header('동 선택')
@@ -187,7 +201,6 @@ d = dong_info.loc[sel]
 with tab2:
     WHY = {'전환형': '외국인이 방문은 하지만 결제 자체를 적게 해요. 문턱 낮은 정률 할인으로 결제 횟수를 늘려요.', '객단가형': '결제는 일어나지만 한 번에 쓰는 금액이 작아요. 최소 결제금액 조건을 걸어 한 번에 더 쓰게 해요.'}
     st.subheader(f"{sel} · {d['등급']}등급 · {d['원인']}")
-    st.caption('왜 이 동에 할인하는지, 누구에게 닿게 할지를 보여줘요. 구체적인 할인 조건은 ③ 상권 지도의 프로모션 공고에 있어요.')
     c1, c2, c3 = st.columns(3)
     c1.metric('우선순위', f"{int(d['순위'])}위 / 18")
     c2.metric('동 예산 (3억·2개월 기준)', won(d['최종배분예산']))
@@ -197,13 +210,17 @@ with tab2:
     with a:
         st.markdown('#### 왜·어떻게')
         st.markdown(f"- **소비갭 원인:** {d['원인']} — {WHY[d['원인']]}")
-        st.caption(f"운영 방식 **{d['운영방식'].split(' (')[0]}**은 동 QR 가게 중 할인 존 안에 있는 비중으로 정해요 "
-                   f"(이 동: {d['존안QR비중']:.0%}, 할인 존 {int(d['할인존수'])}개). 50% 이상 상권 집중형, 30~50% 혼합형, 30% 미만 분산형. "
-                   "QR 확충 존은 동 전역 할인에 포함되므로 세지 않아요.")
+        op = d['운영방식'].split(' (')[0]
+        st.markdown(f"- **운영 방식:** {op} — {OPS.get(op, '')}")
+        how('운영 방식은 어떻게 정하나', [
+            f"이 동의 QR 가게 중 할인 존 안 비중: **{d['존안QR비중']:.0%}** (할인 존 {int(d['할인존수'])}개)",
+            '50% 이상 상권 집중형 · 30~50% 혼합형 · 30% 미만 분산형',
+            'QR 확충 존은 동 전역 할인에 포함되므로 세지 않음'])
     with b:
         st.markdown('#### 누구에게')
         st.markdown(f"- **타깃 국적:** {d['타깃 국적 (비중)']}")
         st.markdown(f"- **결제 근거:** {d['결제 근거']}")
+    st.caption('구체적인 할인 조건은 ③ 상권 지도의 프로모션 공고에 있어요.')
 
     st.markdown('#### 18개 동 한눈에 보기')
     show = target[['행정동명', '등급', '원인', '최종배분예산', '운영방식']].rename(columns={'최종배분예산': '동 예산'}).copy()
@@ -248,27 +265,32 @@ with tab3:
             a, b, c = st.columns(3)
             a.metric('가게 수', f"{int(r['존내_동가게수'])}곳")
             b.metric('QR 확인', f"{r['QR확인비율']:.0%}")
-            c.metric('관광 접근성', f"{zr['접근성점수']:.0f}점", f"77개 존 중 {int(zr['관광접근성_77개존순위'])}위", delta_color='off')
+            c.metric('관광 접근성', f"{int(zr['관광접근성_77개존순위'])}위", f"77개 존 중 · {zr['접근성점수']:.0f}점", delta_color='off')
             st.markdown(f"- **주요 업종:** {zr['주요업종']}")
             if zr['동수'] > 1:
                 st.markdown(f"- **여러 동에 걸친 상권:** {zr['동구성']} (이 중 {sel} 부분만 표시)")
             # [TODO-A] 관광 접근성 (팀원 A): 주변 관광지 인기도(VISIT JEJU 조회수) × 거리 가중치
-            st.markdown(f"- **주변 관광지 TOP3:** {zr['주변관광지TOP3']}")
-            st.caption(f"반경 500m 관광지 {int(zr['관광지수_500m'])}곳 · 1km {int(zr['관광지수_1km'])}곳. "
-                       "접근성 점수는 주변 관광지 인기도(VISIT JEJU 조회수)에 거리 가중치를 곱한 값이에요 (1위 존 = 100점).")
+            st.markdown(f"- **주변 관광지:** {zr['주변관광지TOP3']}  \n"
+                        f"  <span style='color:#888;font-size:13px'>500m 안 {int(zr['관광지수_500m'])}곳 · 1km 안 {int(zr['관광지수_1km'])}곳</span>",
+                        unsafe_allow_html=True)
             # [TODO-B] 후보 선정 (팀원 B): 할인 대상 동 가게 기준 QR 11곳 이상 또는 확인 비율 50% 이상 → 할인 존
             n_t, q_t = int(zr['할인대상_가게수']), int(zr['할인대상_QR확인'])
             scope = f" ({zr['할인대상_행정동']} 합계)" if n_t != int(r['존내_동가게수']) else ''
             if zr['트랙'] == '할인 존':
-                st.markdown(f"- **추천 지원:** 기존 QR 가맹점 {q_t}곳{scope}에서 바로 할인 프로모션 운영. "
-                            f"QR 미확인 {n_t - q_t}곳은 매칭 검증·확충을 보완 과제로 진행")
+                st.markdown(f"- **추천 지원:** 💳 **바로 할인** · QR 가맹점 {q_t}곳{scope}에서 운영  \n"
+                            f"  <span style='color:#888;font-size:13px'>QR 미확인 {n_t - q_t}곳은 확충 대상</span>",
+                            unsafe_allow_html=True)
             else:
                 need = qr_needed(n_t, q_t)
-                st.markdown(f"- **추천 지원:** QR 가맹점이 {q_t}곳({q_t / n_t:.0%})뿐이라 존 단위 공고 대신 "
-                            f"**QR 설치 영업**을 먼저 해요. 이 존 가게도 동 전역 할인에는 포함돼요. "
-                            f"QR {need}곳을 더 설치하면 할인 존 기준(11곳 또는 50%)을 채워요.")
+                st.markdown(f"- **추천 지원:** 🔧 **QR 설치 영업 먼저** · {need}곳 더 설치하면 할인 존 전환  \n"
+                            f"  <span style='color:#888;font-size:13px'>지금 QR 가맹점 {q_t}곳({q_t / n_t:.0%}) · 동 전역 할인에는 포함</span>",
+                            unsafe_allow_html=True)
             if pd.notna(zr['대표후보_검토상태']):
                 st.markdown(f"- **대표 상권 검토:** {zr['대표후보_검토상태']}")
+            how('지표 설명', [
+                '**관광 접근성**: 주변 관광지 인기도(VISIT JEJU 조회수) × 거리 가중치, 1위 존 = 100점',
+                '**할인 존 기준**: 할인 대상 동 가게 중 QR 11곳 이상 또는 확인 비율 50% 이상',
+                '**QR 확인**: 제로페이 가맹점과 매칭된 가게 (미확인 = 미가맹 확정 아님)'])
 
     # 왼쪽: 지도 (선택한 존은 진하게 강조하고 가운데로, 나머지 존은 흐리게)
     with left:
@@ -299,8 +321,8 @@ with tab3:
                 html=(f"<div style='font:{'bold 13px' if on else '11px'} sans-serif;color:{'#000' if on else '#555'};"
                       f"text-align:center;text-shadow:0 0 3px #fff,0 0 3px #fff'>{tk['icon']}{r['존ID'].split('-')[-1]}</div>"))).add_to(m3)
         st_folium(m3, height=520, use_container_width=True, key=f'map3_{sel}_{zsel}', returned_objects=[])
-        st.caption('검은 테두리 = 선택한 존 · 💳 파랑 = 할인 존 (QR 11곳 이상 또는 50% 이상) · 🔧 주황 점선 = QR 확충 존 (동 전역 할인에 포함) · '
-                   '숫자 = 존 번호 · 회색 점 = QR 미확인 가게')
+        legend([('#2e86ab', False, '💳 할인 존'), ('#e67e22', True, '🔧 QR 확충 존'),
+                ('#111111', False, '선택한 존'), ('#aaaaaa', False, 'QR 미확인 가게')])
 
     if zsel:
         zr_sel, r_sel = zones[zones['존ID'] == zsel].iloc[0], zin[zin['존ID'] == zsel].iloc[0]
@@ -343,15 +365,16 @@ with tab3:
             k2.metric('QR 가맹점 수', f'{n_now + n_add}곳', f'+{n_add}곳')
             k3.metric('추가로 쓸 수 있는 할인 예산 (2개월)', won(n_add * per_hi),
                       f'현재 소비 기준 {won(n_add * per_lo)}', delta_color='off')
-            st.caption(f"QR 가맹점 1곳이 2개월 동안 흡수할 수 있는 할인 예산을 {sel} 평균으로 계산했어요 "
-                       f"(한도 도달 {won(per_hi)}, 현재 소비 {won(per_lo)}). "
-                       "새로 설치한 가게가 기존 가맹점만큼 이용된다고 가정한 값이에요.")
+            how('계산 가정', [
+                f"QR 가맹점 1곳이 2개월간 쓸 수 있는 할인 예산 = {sel} 평균",
+                f"한도 도달 {won(per_hi)} · 현재 소비 {won(per_lo)}",
+                '새로 설치한 가게도 기존 가맹점만큼 이용된다고 가정'])
             if zr_sel['트랙'] == 'QR 확충 존':
                 need = qr_needed(int(zr_sel['할인대상_가게수']), int(zr_sel['할인대상_QR확인']))
                 if n_add >= need:
-                    st.success(f'QR {n_add}곳을 설치하면 할인 존 기준(11곳 또는 50%)을 채워 존 단위 프로모션으로 바꿀 수 있어요 (필요 {need}곳).')
+                    st.success(f'QR {n_add}곳을 설치하면 할인 존으로 바꿀 수 있어요 (필요 {need}곳).')
                 else:
-                    st.info(f'할인 존 기준(11곳 또는 50%)까지 QR {need - n_add}곳이 더 필요해요 (필요 {need}곳).')
+                    st.info(f'할인 존까지 QR {need - n_add}곳 더 필요해요 (필요 {need}곳).')
 
         with q3:
             # 우선순위: ① 동의 QR 설치 우선 업종(TOP3) ② 가장 가까운 관광지까지 거리 ③ 상권 중심에서 가까운 순
@@ -366,12 +389,14 @@ with tab3:
             rank['가까운 관광지'] = rank['가까운관광지'] + ' (' + rank['관광지거리_m'].astype(str) + 'm)'
             rank['이유'] = (np.where(rank['우선 업종'], '동 QR 설치 우선 업종 · ', '')
                           + '상권 중심에서 ' + rank['거리(m)'].astype(str) + 'm')
-            st.markdown(f"**먼저 찾아갈 가게 TOP 20** · 기준: {sel}의 QR 설치 우선 업종({', '.join(top3)}) "
-                        "→ 관광지와 가까운 순 → 상권 중심에서 가까운 순")
+            st.markdown('**먼저 찾아갈 가게 TOP 20**')
             st.dataframe(rank[['순위', '상호명', '세부업종', '가까운 관광지', '도로명주소', '이유']],
                          hide_index=True, width='stretch', height=320)
-            st.caption('가까운 관광지는 제주 관광지 표준데이터(의료·축제 제외) 중 가게에서 직선거리로 가장 가까운 곳이에요. '
-                       '관광객 동선에 가까운 가게부터 QR을 설치하면 할인이 더 빨리 쓰여요.')
+            how('정렬 기준', [
+                f"① {sel}의 QR 설치 우선 업종 ({', '.join(top3)})",
+                '② 가까운 관광지 순 (관광지 표준데이터, 의료·축제 제외, 직선거리)',
+                '③ 상권 중심에서 가까운 순',
+                '관광객 동선에 가까운 가게부터 설치해야 할인이 빨리 쓰여요'])
 
 # ================= ④ 예산 시뮬레이터 =================
 def allocate(weight, cap, total, max_share=0.20):
@@ -405,8 +430,7 @@ with tab4:
     if not has_season:
         s3.caption('계절 배율 데이터가 아직 없어 연평균만 볼 수 있어요.')
     elif SEASONS[season]:
-        s3.caption('그 계절 방문에 맞춰 배분도 다시 계산해요. 연평균 배분을 그대로 두고 계절만 바꾼 4-2 민감도와는 '
-                   '우리 배분 집행액이 조금 다를 수 있어요 (균등 배분은 같음).')
+        s3.caption('그 계절 방문에 맞춰 배분을 다시 계산해요.')
 
     t = sim.copy()
     if SEASONS[season]:
@@ -439,4 +463,7 @@ with tab4:
     for c in ['우리 배분', '우리 집행', '균등 집행']:
         view[c] = view[c].map(won)
     st.dataframe(view, hide_index=True, width='stretch')
-    st.caption('추가 소비는 문헌 효과값(할인 1원당 0.44 / 1.10 / 2.22원, 한국관광공사 2026)을 적용한 예상치예요. 가운데 값이 기본(1.10원)이고, 실측값이 아니에요.')
+    how('계산 가정', [
+        '배분: 3-2 알고리즘 (동별 흡수 한도 안에서 가중 비례배분, 동당 최대 20%)',
+        '추가 소비: 문헌 효과값 할인 1원당 0.44 / 1.10 / 2.22원 (한국관광공사 2026), 기본 1.10원 · 실측 아님',
+        '계절 선택 시 그 계절 방문으로 배분을 다시 계산 → 연평균 배분을 고정한 4-2 민감도와 우리 배분 집행액이 다를 수 있음 (균등 배분은 같음)'])
